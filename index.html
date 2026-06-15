@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Propagation en salle de classe — Modèle SEIR</title>
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="app-header">
+        <div>
+          <h1>Propagation épidémioloque en salle de classe</h1>
+          <p class="subtitle">Modèle épidémiologique SEIR sur grille</p>
+        </div>
+        <div class="day-counter">Jour <span id="dayCount">0</span></div>
+      </header>
+
+      <div class="dashboard">
+        <!-- ===== SIDEBAR: controls ===== -->
+        <aside class="sidebar">
+          <div class="panel">
+            <h2>Transmission</h2>
+            <div class="slider-row">
+              <label
+                >Taux de transmission de base
+                <span id="transmissionVal">35%</span></label
+              >
+              <input
+                type="range"
+                id="transmissionRate"
+                min="0"
+                max="100"
+                step="5"
+                value="35"
+              />
+            </div>
+            <div class="slider-row">
+              <label>Voisinage de contact</label>
+              <select id="radius">
+                <option value="1">Rangs voisins (distanciation)</option>
+                <option value="2">Salle dense (sans distanciation)</option>
+              </select>
+            </div>
+            <div class="slider-row">
+              <label
+                >Durée d'incubation <span id="incubVal">3 jours</span></label
+              >
+              <input
+                type="range"
+                id="incubationDuration"
+                min="1"
+                max="7"
+                step="1"
+                value="3"
+              />
+            </div>
+            <div class="slider-row">
+              <label
+                >Durée de contagion <span id="infectVal">7 jours</span></label
+              >
+              <input
+                type="range"
+                id="infectionDuration"
+                min="1"
+                max="14"
+                step="1"
+                value="7"
+              />
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2>Mesures de prévention</h2>
+            <div class="slider-row">
+              <label
+                >Élèves vaccinés au départ <span id="vaccVal">0%</span></label
+              >
+              <input
+                type="range"
+                id="vaccinationRate"
+                min="0"
+                max="100"
+                step="5"
+                value="0"
+              />
+            </div>
+            <div class="slider-row">
+              <label
+                >Élèves portant un masque
+                <span id="maskRateVal">40%</span></label
+              >
+              <input
+                type="range"
+                id="maskRate"
+                min="0"
+                max="100"
+                step="5"
+                value="40"
+              />
+            </div>
+            <div class="slider-row">
+              <label
+                >Efficacité du masque <span id="maskEffectVal">50%</span></label
+              >
+              <input
+                type="range"
+                id="maskEffect"
+                min="0"
+                max="100"
+                step="5"
+                value="50"
+              />
+            </div>
+            <div class="check-row">
+              <input type="checkbox" id="ventilationOn" />
+              <label for="ventilationOn" style="margin: 0"
+                >Salle ventilée (fenêtres ouvertes)</label
+              >
+            </div>
+            <div class="slider-row">
+              <label
+                >Réduction près des fenêtres
+                <span id="ventilationVal">40%</span></label
+              >
+              <input
+                type="range"
+                id="ventilationEffect"
+                min="0"
+                max="100"
+                step="5"
+                value="40"
+              />
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2>Enseignant mobile</h2>
+            <div class="check-row">
+              <input type="checkbox" id="teacherEnabled" checked />
+              <label for="teacherEnabled" style="margin: 0"
+                >Activer l'enseignant qui circule</label
+              >
+            </div>
+            <div class="slider-row">
+              <label
+                >Facteur de risque de proximité
+                <span id="teacherRiskVal">x2.0</span></label
+              >
+              <input
+                type="range"
+                id="teacherRisk"
+                min="1"
+                max="3"
+                step="0.5"
+                value="2"
+              />
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2>Simulation</h2>
+            <div class="actions">
+              <button class="btn" id="playPauseBtn">
+                <i class="fas fa-play"></i> Démarrer
+              </button>
+              <button class="btn secondary" id="stepBtn">Étape</button>
+              <button class="btn secondary" id="resetBtn">Réinitialiser</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2>Légende</h2>
+            <div class="legend">
+              <div class="legend-item">
+                <div class="swatch" style="background: var(--s-color)"></div>
+                <div>Sain (S) <span class="desc">— susceptible</span></div>
+              </div>
+              <div class="legend-item">
+                <div class="swatch" style="background: var(--e-color)"></div>
+                <div>Exposé (E) <span class="desc">— en incubation</span></div>
+              </div>
+              <div class="legend-item">
+                <div class="swatch" style="background: var(--i-color)"></div>
+                <div>Infecté (I) <span class="desc">— contagieux</span></div>
+              </div>
+              <div class="legend-item">
+                <div class="swatch" style="background: var(--r-color)"></div>
+                <div>Rétabli (R) <span class="desc">— immunisé</span></div>
+              </div>
+              <div class="legend-item">
+                <div class="swatch mask-swatch"></div>
+                <div>Masque <span class="desc">— porté par l'élève</span></div>
+              </div>
+              <div class="legend-item">
+                <div class="swatch window-swatch"></div>
+                <div>
+                  Zone ventilée <span class="desc">— près des fenêtres</span>
+                </div>
+              </div>
+              <div class="legend-item">
+                <div class="swatch teacher-swatch"></div>
+                <div>
+                  Enseignant <span class="desc">— anneau = son état</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- ===== MAIN: simulation + chart ===== -->
+        <div class="main-column">
+          <div class="panel">
+            <h2>Salle de classe</h2>
+            <div class="board-label">Tableau</div>
+            <div class="grid" id="grid"></div>
+            <p class="hint">
+              Cliquez sur une place pour basculer Sain ↔ Infecté (placement
+              manuel du patient zéro). L'icône indique l'enseignant, le point
+              blanc un masque, le motif diagonal une zone ventilée. Désactivé
+              pendant la simulation.
+            </p>
+          </div>
+
+          <div class="panel">
+            <h2>Statistiques</h2>
+            <div class="stats-grid wide">
+              <div class="stat">
+                <div class="num" id="statS" style="color: var(--s-color)">
+                  0
+                </div>
+                <div class="label">Sains</div>
+              </div>
+              <div class="stat">
+                <div class="num" id="statE" style="color: var(--e-color)">
+                  0
+                </div>
+                <div class="label">Exposés</div>
+              </div>
+              <div class="stat">
+                <div class="num" id="statI" style="color: var(--i-color)">
+                  0
+                </div>
+                <div class="label">Infectés</div>
+              </div>
+              <div class="stat">
+                <div class="num" id="statR" style="color: var(--r-color)">
+                  0
+                </div>
+                <div class="label">Rétablis</div>
+              </div>
+              <div class="stat">
+                <div class="num small" id="teacherState">
+                  <i class="fas fa-chalkboard-user"></i> Sain
+                </div>
+                <div class="label">Enseignant</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel chart-panel">
+            <h2>Courbe épidémique (élèves)</h2>
+            <canvas id="chart" width="900" height="280"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="script.js"></script>
+  </body>
+</html>

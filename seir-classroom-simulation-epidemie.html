@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Propagation en salle de classe — Modèle SEIR</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+:root {
+  --bg: #f4f6f8;
+  --panel: #ffffff;
+  --panel-light: #f0f3f6;
+  --border: #dde3e9;
+  --text: #1c2733;
+  --text-muted: #6b7a8a;
+  --accent: #1f9c93;
+  --s-color: #6f93b3;
+  --e-color: #e0a23a;
+  --i-color: #df5a59;
+  --r-color: #4ca37e;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'IBM Plex Sans', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.app {
+  max-width: 1300px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+}
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 16px;
+}
+
+.app-header h1 {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 1.6rem;
+  margin: 0 0 6px;
+  letter-spacing: -0.5px;
+  color: var(--text);
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  max-width: 560px;
+}
+
+.day-counter {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.85rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 14px;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+}
+.day-counter span { color: var(--accent); font-weight: 700; font-size: 1.1rem; }
+
+/* ---- Dashboard layout: sidebar + main column ---- */
+.dashboard {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.main-column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ---- Panels ---- */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  box-shadow: 0 1px 3px rgba(20, 30, 40, 0.04);
+}
+.panel h2 {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--accent);
+  margin: 0 0 14px;
+}
+
+/* ---- Classroom / grid ---- */
+.board-label {
+  background: var(--panel-light);
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  text-align: center;
+  padding: 8px;
+  margin-bottom: 12px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.7rem;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 8px;
+}
+
+.cell {
+  aspect-ratio: 1;
+  border-radius: 6px;
+  background: var(--s-color);
+  border: 1px solid rgba(0,0,0,0.04);
+  cursor: pointer;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  transition: background-color 0.4s ease, transform 0.15s ease, box-shadow 0.3s ease;
+}
+.cell:hover { transform: scale(1.06); }
+.cell.s { background: var(--s-color); }
+.cell.e { background: var(--e-color); }
+.cell.i { background: var(--i-color); animation: pulse 1.4s infinite; }
+.cell.r { background: var(--r-color); }
+
+.cell.masked::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.18);
+}
+
+.cell.window-zone::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  background: repeating-linear-gradient(45deg, rgba(31,156,147,0.16) 0 4px, transparent 4px 8px);
+  pointer-events: none;
+}
+
+@keyframes pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(223,90,89,0.45); }
+  70%  { box-shadow: 0 0 0 7px rgba(223,90,89,0); }
+  100% { box-shadow: 0 0 0 0 rgba(223,90,89,0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cell.i { animation: none; }
+}
+
+.hint {
+  margin: 12px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* ---- Sidebar controls ---- */
+.slider-row { margin-bottom: 14px; }
+.slider-row:last-child { margin-bottom: 0; }
+.slider-row label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  margin-bottom: 6px;
+}
+.slider-row label span { font-family: 'IBM Plex Mono', monospace; color: var(--text-muted); }
+.slider-row input[type=range] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.slider-row select {
+  width: 100%;
+  background: var(--panel-light);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 0.85rem;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  margin-bottom: 12px;
+}
+.check-row:last-child { margin-bottom: 0; }
+.check-row input[type=checkbox] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn {
+  flex: 1;
+  background: var(--accent);
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+.btn.secondary {
+  background: var(--panel-light);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.btn:hover { opacity: 0.85; }
+.btn:focus-visible, .cell:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- Legend ---- */
+.legend { display: flex; flex-direction: column; gap: 8px; }
+.legend-item { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; }
+.swatch { width: 16px; height: 16px; border-radius: 4px; flex-shrink: 0; position: relative; background: var(--panel-light); border: 1px solid var(--border); }
+.legend-item .desc { color: var(--text-muted); font-size: 0.78rem; }
+
+.swatch.mask-swatch::after {
+  content: '';
+  position: absolute;
+  top: 2px; right: 2px;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.18);
+}
+.swatch.window-swatch {
+  background: repeating-linear-gradient(45deg, rgba(31,156,147,0.22) 0 3px, var(--panel-light) 3px 6px);
+}
+.swatch.teacher-swatch {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* ---- Stats ---- */
+.stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.stats-grid.wide { grid-template-columns: repeat(5, 1fr); }
+.stat { background: var(--panel-light); border-radius: 6px; padding: 10px; text-align: center; }
+.stat.full { grid-column: 1 / -1; }
+.stat .num { font-family: 'IBM Plex Mono', monospace; font-size: 1.4rem; font-weight: 700; }
+.stat .num.small { font-size: 1rem; }
+.stat .label { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 2px; }
+
+/* ---- Chart panel ---- */
+.chart-panel canvas { width: 100%; height: auto; display: block; }
+
+@media (max-width: 980px) {
+  .dashboard { grid-template-columns: 1fr; }
+  .sidebar { order: 2; }
+  .main-column { order: 1; }
+  .stats-grid.wide { grid-template-columns: repeat(2, 1fr); }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="app-header">
+    <div>
+      <h1>Propagation en salle de classe</h1>
+      <p class="subtitle">Modèle épidémiologique SEIR sur grille — extension du jeu de la vie de Conway : règles locales probabilistes, comportement global émergent. Masques individuels, enseignant mobile et zones ventilées.</p>
+    </div>
+    <div class="day-counter">Jour <span id="dayCount">0</span></div>
+  </header>
+
+  <div class="dashboard">
+
+    <!-- ===== SIDEBAR: controls ===== -->
+    <aside class="sidebar">
+      <div class="panel">
+        <h2>Transmission</h2>
+        <div class="slider-row">
+          <label>Taux de transmission de base <span id="transmissionVal">35%</span></label>
+          <input type="range" id="transmissionRate" min="0" max="100" step="5" value="35" />
+        </div>
+        <div class="slider-row">
+          <label>Voisinage de contact</label>
+          <select id="radius">
+            <option value="1">Rangs voisins (distanciation)</option>
+            <option value="2">Salle dense (sans distanciation)</option>
+          </select>
+        </div>
+        <div class="slider-row">
+          <label>Durée d'incubation <span id="incubVal">3 jours</span></label>
+          <input type="range" id="incubationDuration" min="1" max="7" step="1" value="3" />
+        </div>
+        <div class="slider-row">
+          <label>Durée de contagion <span id="infectVal">7 jours</span></label>
+          <input type="range" id="infectionDuration" min="1" max="14" step="1" value="7" />
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Mesures de prévention</h2>
+        <div class="slider-row">
+          <label>Élèves vaccinés au départ <span id="vaccVal">0%</span></label>
+          <input type="range" id="vaccinationRate" min="0" max="100" step="5" value="0" />
+        </div>
+        <div class="slider-row">
+          <label>Élèves portant un masque <span id="maskRateVal">40%</span></label>
+          <input type="range" id="maskRate" min="0" max="100" step="5" value="40" />
+        </div>
+        <div class="slider-row">
+          <label>Efficacité du masque <span id="maskEffectVal">50%</span></label>
+          <input type="range" id="maskEffect" min="0" max="100" step="5" value="50" />
+        </div>
+        <div class="check-row">
+          <input type="checkbox" id="ventilationOn" />
+          <label for="ventilationOn" style="margin:0;">Salle ventilée (fenêtres ouvertes)</label>
+        </div>
+        <div class="slider-row">
+          <label>Réduction près des fenêtres <span id="ventilationVal">40%</span></label>
+          <input type="range" id="ventilationEffect" min="0" max="100" step="5" value="40" />
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Enseignant mobile</h2>
+        <div class="check-row">
+          <input type="checkbox" id="teacherEnabled" checked />
+          <label for="teacherEnabled" style="margin:0;">Activer l'enseignant qui circule</label>
+        </div>
+        <div class="slider-row">
+          <label>Facteur de risque de proximité <span id="teacherRiskVal">x2.0</span></label>
+          <input type="range" id="teacherRisk" min="1" max="3" step="0.5" value="2" />
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Simulation</h2>
+        <div class="actions">
+          <button class="btn" id="playPauseBtn">▶ Démarrer</button>
+          <button class="btn secondary" id="stepBtn">Étape</button>
+          <button class="btn secondary" id="resetBtn">Réinitialiser</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Légende</h2>
+        <div class="legend">
+          <div class="legend-item"><div class="swatch" style="background:var(--s-color)"></div><div>Sain (S) <span class="desc">— susceptible</span></div></div>
+          <div class="legend-item"><div class="swatch" style="background:var(--e-color)"></div><div>Exposé (E) <span class="desc">— en incubation</span></div></div>
+          <div class="legend-item"><div class="swatch" style="background:var(--i-color)"></div><div>Infecté (I) <span class="desc">— contagieux</span></div></div>
+          <div class="legend-item"><div class="swatch" style="background:var(--r-color)"></div><div>Rétabli (R) <span class="desc">— immunisé</span></div></div>
+          <div class="legend-item"><div class="swatch mask-swatch"></div><div>Masque <span class="desc">— porté par l'élève</span></div></div>
+          <div class="legend-item"><div class="swatch window-swatch"></div><div>Zone ventilée <span class="desc">— près des fenêtres</span></div></div>
+          <div class="legend-item"><div class="swatch teacher-swatch"></div><div>Enseignant <span class="desc">— anneau = son état</span></div></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ===== MAIN: simulation + chart ===== -->
+    <div class="main-column">
+
+      <div class="panel">
+        <h2>Salle de classe</h2>
+        <div class="board-label">Tableau</div>
+        <div class="grid" id="grid"></div>
+        <p class="hint">Cliquez sur une place pour basculer Sain ↔ Infecté (placement manuel du patient zéro). Le point blanc indique un masque, le motif diagonal une zone ventilée, l'anneau coloré l'enseignant. Désactivé pendant la simulation.</p>
+      </div>
+
+      <div class="panel">
+        <h2>Statistiques</h2>
+        <div class="stats-grid wide">
+          <div class="stat"><div class="num" id="statS" style="color:var(--s-color)">0</div><div class="label">Sains</div></div>
+          <div class="stat"><div class="num" id="statE" style="color:var(--e-color)">0</div><div class="label">Exposés</div></div>
+          <div class="stat"><div class="num" id="statI" style="color:var(--i-color)">0</div><div class="label">Infectés</div></div>
+          <div class="stat"><div class="num" id="statR" style="color:var(--r-color)">0</div><div class="label">Rétablis</div></div>
+          <div class="stat"><div class="num small" id="teacherState">🧑‍🏫 Sain</div><div class="label">Enseignant</div></div>
+        </div>
+      </div>
+
+      <div class="panel chart-panel">
+        <h2>Courbe épidémique (élèves)</h2>
+        <canvas id="chart" width="900" height="280"></canvas>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+/*
+ * Modèle SEIR sur grille (extension du Jeu de la Vie de Conway)
+ * ---------------------------------------------------------------
+ * États : S (sain), E (exposé/incubation), I (infecté/contagieux), R (rétabli/immunisé)
+ *
+ * Règles de transition (par "jour"/tick) :
+ *  - S -> E : probabiliste, dépend du nombre de voisins infectés (I),
+ *             du port du masque (source ET cible), de la zone (ventilée ou non)
+ *             et, si actif, de la proximité de l'enseignant mobile.
+ *  - E -> I : déterministe, après "incubationDuration" jours
+ *  - I -> R : déterministe, après "infectionDuration" jours
+ *  - R       : état absorbant (immunité permanente, modèle simplifié)
+ *
+ * Voisinage : voisinage de Moore (8 cases) ou élargi (24 cases) selon
+ * le paramètre "radius", qui représente le niveau de distanciation.
+ *
+ * Enseignant : agent indépendant possédant son propre état SEIR, qui se
+ * déplace selon un parcours en serpentin (boustrophédon) sur la grille.
+ * Lorsqu'il est infecté, il augmente le risque pour les élèves adjacents
+ * d'un facteur "teacherRisk" (interaction rapprochée).
+ *
+ * Zones ventilées : les colonnes situées le long des murs (fenêtres)
+ * bénéficient d'une réduction de transmission si l'aération est activée.
+ */
+
+const ROWS = 4, COLS = 8;
+const TOTAL = ROWS * COLS;
+const STATE_CLASS = { S: 's', E: 'e', I: 'i', R: 'r' };
+const STATE_LABEL = { S: 'Sain', E: 'Exposé', I: 'Infecté', R: 'Rétabli' };
+const STATE_VAR = { S: 'var(--s-color)', E: 'var(--e-color)', I: 'var(--i-color)', R: 'var(--r-color)' };
+
+function buildTeacherPath() {
+  const path = [];
+  for (let r = 0; r < ROWS; r++) {
+    if (r % 2 === 0) {
+      for (let c = 0; c < COLS; c++) path.push([r, c]);
+    } else {
+      for (let c = COLS - 1; c >= 0; c--) path.push([r, c]);
+    }
+  }
+  return path;
+}
+const TEACHER_PATH = buildTeacherPath();
+
+let grid, teacher, day, history, running, timer;
+
+const els = {
+  grid: document.getElementById('grid'),
+  dayCount: document.getElementById('dayCount'),
+  transmission: document.getElementById('transmissionRate'),
+  transmissionVal: document.getElementById('transmissionVal'),
+  radius: document.getElementById('radius'),
+  incub: document.getElementById('incubationDuration'),
+  incubVal: document.getElementById('incubVal'),
+  infect: document.getElementById('infectionDuration'),
+  infectVal: document.getElementById('infectVal'),
+  vacc: document.getElementById('vaccinationRate'),
+  vaccVal: document.getElementById('vaccVal'),
+  maskRate: document.getElementById('maskRate'),
+  maskRateVal: document.getElementById('maskRateVal'),
+  maskEffect: document.getElementById('maskEffect'),
+  maskEffectVal: document.getElementById('maskEffectVal'),
+  ventilationOn: document.getElementById('ventilationOn'),
+  ventilationEffect: document.getElementById('ventilationEffect'),
+  ventilationVal: document.getElementById('ventilationVal'),
+  teacherEnabled: document.getElementById('teacherEnabled'),
+  teacherRisk: document.getElementById('teacherRisk'),
+  teacherRiskVal: document.getElementById('teacherRiskVal'),
+  playPause: document.getElementById('playPauseBtn'),
+  step: document.getElementById('stepBtn'),
+  reset: document.getElementById('resetBtn'),
+  statS: document.getElementById('statS'),
+  statE: document.getElementById('statE'),
+  statI: document.getElementById('statI'),
+  statR: document.getElementById('statR'),
+  teacherState: document.getElementById('teacherState'),
+  chart: document.getElementById('chart'),
+};
+
+const ctx = els.chart.getContext('2d');
+
+function params() {
+  return {
+    transmission: +els.transmission.value / 100,
+    radius: +els.radius.value,
+    incubation: +els.incub.value,
+    infection: +els.infect.value,
+    vaccination: +els.vacc.value / 100,
+    maskRate: +els.maskRate.value / 100,
+    maskEffect: +els.maskEffect.value / 100,
+    ventilationOn: els.ventilationOn.checked,
+    ventilationEffect: +els.ventilationEffect.value / 100,
+    teacherEnabled: els.teacherEnabled.checked,
+    teacherRisk: +els.teacherRisk.value,
+  };
+}
+
+function buildGrid() {
+  els.grid.innerHTML = '';
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const div = document.createElement('div');
+      div.className = 'cell';
+      div.tabIndex = 0;
+      div.setAttribute('role', 'button');
+      div.addEventListener('click', () => toggleCell(r, c));
+      div.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleCell(r, c); }
+      });
+      els.grid.appendChild(div);
+    }
+  }
+}
+
+function toggleCell(r, c) {
+  if (running) return;
+  const cell = grid[r][c];
+  if (cell.state === 'I') {
+    grid[r][c] = { ...cell, state: 'S', timer: 0 };
+  } else {
+    grid[r][c] = { ...cell, state: 'I', timer: params().infection };
+  }
+  render();
+}
+
+// Probability that a single contact transmits the disease,
+// given mask status of both parties, the proximity weight and the zone.
+function transmissionProb(p, sourceMasked, targetMasked, weight, inWindowZone) {
+  let t = p.transmission * weight;
+  if (sourceMasked) t *= (1 - p.maskEffect);
+  if (targetMasked) t *= (1 - p.maskEffect);
+  if (inWindowZone) t *= (1 - p.ventilationEffect);
+  return Math.min(Math.max(t, 0), 1);
+}
+
+function countInfectedNeighborsProb(p, r, c, cell) {
+  // returns probability of staying safe (product of (1-prob) over all risky contacts)
+  const inWindowZone = p.ventilationOn && (c === 0 || c === COLS - 1);
+  let probSafe = 1;
+
+  for (let dr = -p.radius; dr <= p.radius; dr++) {
+    for (let dc = -p.radius; dc <= p.radius; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+      const neighbor = grid[nr][nc];
+      if (neighbor.state === 'I') {
+        const prob = transmissionProb(p, neighbor.masked, cell.masked, 1, inWindowZone);
+        probSafe *= (1 - prob);
+      }
+    }
+  }
+
+  if (p.teacherEnabled && teacher.state === 'I') {
+    const dist = Math.max(Math.abs(teacher.r - r), Math.abs(teacher.c - c));
+    if (dist <= 1) {
+      const prob = transmissionProb(p, teacher.masked, cell.masked, p.teacherRisk, inWindowZone);
+      probSafe *= (1 - prob);
+    }
+  }
+
+  return probSafe;
+}
+
+function countStates() {
+  const c = { S: 0, E: 0, I: 0, R: 0 };
+  for (let r = 0; r < ROWS; r++) for (let col = 0; col < COLS; col++) c[grid[r][col].state]++;
+  return c;
+}
+
+function recordHistory() {
+  const c = countStates();
+  history.S.push(c.S);
+  history.E.push(c.E);
+  history.I.push(c.I);
+  history.R.push(c.R);
+}
+
+function step() {
+  const p = params();
+  const next = grid.map(row => row.map(cell => ({ ...cell })));
+
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cell = grid[r][c];
+      if (cell.state === 'S') {
+        const probSafe = countInfectedNeighborsProb(p, r, c, cell);
+        if (probSafe < 1 && Math.random() > probSafe) {
+          next[r][c] = { ...cell, state: 'E', timer: p.incubation };
+        }
+      } else if (cell.state === 'E') {
+        const t = cell.timer - 1;
+        next[r][c] = t <= 0
+          ? { ...cell, state: 'I', timer: p.infection }
+          : { ...cell, state: 'E', timer: t };
+      } else if (cell.state === 'I') {
+        const t = cell.timer - 1;
+        next[r][c] = t <= 0
+          ? { ...cell, state: 'R', timer: 0 }
+          : { ...cell, state: 'I', timer: t };
+      }
+    }
+  }
+
+  const nextTeacher = { ...teacher };
+  if (p.teacherEnabled) {
+    if (teacher.state === 'S') {
+      let probSafe = 1;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = teacher.r + dr, nc = teacher.c + dc;
+          if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+          if (grid[nr][nc].state === 'I') {
+            const prob = transmissionProb(p, grid[nr][nc].masked, teacher.masked, p.teacherRisk, false);
+            probSafe *= (1 - prob);
+          }
+        }
+      }
+      if (probSafe < 1 && Math.random() > probSafe) {
+        nextTeacher.state = 'E';
+        nextTeacher.timer = p.incubation;
+      }
+    } else if (teacher.state === 'E') {
+      const t = teacher.timer - 1;
+      if (t <= 0) { nextTeacher.state = 'I'; nextTeacher.timer = p.infection; }
+      else nextTeacher.timer = t;
+    } else if (teacher.state === 'I') {
+      const t = teacher.timer - 1;
+      if (t <= 0) { nextTeacher.state = 'R'; nextTeacher.timer = 0; }
+      else nextTeacher.timer = t;
+    }
+
+    nextTeacher.pathIndex = (teacher.pathIndex + 1) % TEACHER_PATH.length;
+    [nextTeacher.r, nextTeacher.c] = TEACHER_PATH[nextTeacher.pathIndex];
+  }
+
+  grid = next;
+  teacher = nextTeacher;
+  day++;
+  recordHistory();
+  render();
+  drawChart();
+
+  const counts = countStates();
+  const teacherDone = !p.teacherEnabled || (teacher.state === 'S' || teacher.state === 'R');
+  if (counts.E === 0 && counts.I === 0 && teacherDone && running) pause();
+}
+
+function render() {
+  const p = params();
+  els.dayCount.textContent = day;
+  const cells = els.grid.children;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const idx = r * COLS + c;
+      const cellEl = cells[idx];
+      const cell = grid[r][c];
+      let cls = 'cell ' + STATE_CLASS[cell.state];
+      if (cell.masked) cls += ' masked';
+      if (p.ventilationOn && (c === 0 || c === COLS - 1)) cls += ' window-zone';
+      cellEl.className = cls;
+
+      const isTeacherHere = p.teacherEnabled && teacher.r === r && teacher.c === c;
+      if (isTeacherHere) {
+        cellEl.style.boxShadow = '0 0 0 3px ' + STATE_VAR[teacher.state];
+        cellEl.textContent = '🧑‍🏫';
+      } else {
+        cellEl.style.boxShadow = '';
+        cellEl.textContent = '';
+      }
+    }
+  }
+  const counts = countStates();
+  els.statS.textContent = counts.S;
+  els.statE.textContent = counts.E;
+  els.statI.textContent = counts.I;
+  els.statR.textContent = counts.R;
+
+  if (p.teacherEnabled) {
+    els.teacherState.textContent = '🧑‍🏫 ' + STATE_LABEL[teacher.state];
+    els.teacherState.style.color = STATE_VAR[teacher.state];
+  } else {
+    els.teacherState.textContent = '🧑‍🏫 inactif';
+    els.teacherState.style.color = 'var(--text-muted)';
+  }
+}
+
+function drawChart() {
+  const w = els.chart.width, h = els.chart.height;
+  const pad = { left: 36, right: 10, top: 10, bottom: 24 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = '11px IBM Plex Mono, monospace';
+  ctx.strokeStyle = '#dde3e9';
+  ctx.fillStyle = '#6b7a8a';
+  ctx.lineWidth = 1;
+
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.top + plotH - (i / 4) * plotH;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(pad.left + plotW, y);
+    ctx.stroke();
+    ctx.fillText(Math.round((i / 4) * TOTAL), 4, y + 4);
+  }
+
+  const days = history.S.length;
+  if (days < 2) return;
+  const xStep = plotW / (days - 1);
+
+  const drawLine = (data, color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    data.forEach((v, i) => {
+      const x = pad.left + i * xStep;
+      const y = pad.top + plotH - (v / TOTAL) * plotH;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  };
+
+  drawLine(history.S, '#6f93b3');
+  drawLine(history.E, '#e0a23a');
+  drawLine(history.I, '#df5a59');
+  drawLine(history.R, '#4ca37e');
+
+  ctx.fillStyle = '#6b7a8a';
+  ctx.fillText('Jours →', pad.left + plotW - 44, h - 6);
+}
+
+function resetSim() {
+  pause();
+  const p = params();
+  day = 0;
+  history = { S: [], E: [], I: [], R: [] };
+  grid = [];
+  for (let r = 0; r < ROWS; r++) {
+    const row = [];
+    for (let c = 0; c < COLS; c++) {
+      const state = Math.random() < p.vaccination ? 'R' : 'S';
+      const masked = Math.random() < p.maskRate;
+      row.push({ state, timer: 0, masked });
+    }
+    grid.push(row);
+  }
+  const candidates = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (grid[r][c].state === 'S') candidates.push([r, c]);
+  if (candidates.length) {
+    const [r, c] = candidates[Math.floor(Math.random() * candidates.length)];
+    grid[r][c] = { ...grid[r][c], state: 'I', timer: p.infection };
+  }
+
+  teacher = {
+    r: TEACHER_PATH[0][0],
+    c: TEACHER_PATH[0][1],
+    pathIndex: 0,
+    state: 'S',
+    timer: 0,
+    masked: Math.random() < p.maskRate,
+  };
+
+  recordHistory();
+  render();
+  drawChart();
+}
+
+function play() {
+  running = true;
+  els.playPause.textContent = '⏸ Pause';
+  timer = setInterval(step, 600);
+}
+function pause() {
+  running = false;
+  els.playPause.textContent = '▶ Démarrer';
+  clearInterval(timer);
+}
+
+els.playPause.addEventListener('click', () => running ? pause() : play());
+els.step.addEventListener('click', () => { if (!running) step(); });
+els.reset.addEventListener('click', resetSim);
+els.ventilationOn.addEventListener('change', render);
+els.teacherEnabled.addEventListener('change', render);
+
+function bindSliderDisplay(input, span, suffix = '', formatter = null) {
+  const update = () => span.textContent = (formatter ? formatter(input.value) : input.value + suffix);
+  input.addEventListener('input', update);
+  update();
+}
+bindSliderDisplay(els.transmission, els.transmissionVal, '%');
+bindSliderDisplay(els.incub, els.incubVal, ' jours');
+bindSliderDisplay(els.infect, els.infectVal, ' jours');
+bindSliderDisplay(els.vacc, els.vaccVal, '%');
+bindSliderDisplay(els.maskRate, els.maskRateVal, '%');
+bindSliderDisplay(els.maskEffect, els.maskEffectVal, '%');
+bindSliderDisplay(els.ventilationEffect, els.ventilationVal, '%');
+bindSliderDisplay(els.teacherRisk, els.teacherRiskVal, '', v => 'x' + (+v).toFixed(1));
+
+buildGrid();
+resetSim();
+</script>
+</body>
+</html>
